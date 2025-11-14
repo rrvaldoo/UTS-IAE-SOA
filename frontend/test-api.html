@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test API</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #0a0a0a;
+            color: #f5f5f5;
+        }
+        .test-result {
+            margin: 20px 0;
+            padding: 15px;
+            background: #1a1a1a;
+            border: 1px solid #3a3a3a;
+            border-radius: 4px;
+        }
+        .success { border-color: #28a745; }
+        .error { border-color: #dc3545; }
+        pre {
+            background: #0a0a0a;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>API Test Page</h1>
+    <button onclick="testAPI()">Test Restaurant API</button>
+    <div id="results"></div>
+
+    <script>
+        async function testAPI() {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<p>Testing...</p>';
+
+            try {
+                // Test 1: Health Check
+                console.log('Testing API Gateway Health...');
+                const healthResponse = await fetch('http://localhost:3000/health');
+                const healthData = await healthResponse.json();
+                
+                resultsDiv.innerHTML += `
+                    <div class="test-result ${healthResponse.ok ? 'success' : 'error'}">
+                        <h3>1. API Gateway Health Check</h3>
+                        <p>Status: ${healthResponse.status}</p>
+                        <pre>${JSON.stringify(healthData, null, 2)}</pre>
+                    </div>
+                `;
+
+                // Test 2: Restaurant API
+                console.log('Testing Restaurant API...');
+                const restaurantResponse = await fetch('http://localhost:3000/api/restaurant-service/restaurants');
+                const contentType = restaurantResponse.headers.get('content-type');
+                
+                resultsDiv.innerHTML += `
+                    <div class="test-result">
+                        <h3>2. Restaurant API Response</h3>
+                        <p>Status: ${restaurantResponse.status}</p>
+                        <p>Content-Type: ${contentType}</p>
+                    </div>
+                `;
+
+                if (contentType && contentType.includes('application/json')) {
+                    const restaurantData = await restaurantResponse.json();
+                    resultsDiv.innerHTML += `
+                        <div class="test-result success">
+                            <h3>3. Restaurant Data (JSON)</h3>
+                            <pre>${JSON.stringify(restaurantData, null, 2)}</pre>
+                        </div>
+                    `;
+                } else {
+                    const text = await restaurantResponse.text();
+                    resultsDiv.innerHTML += `
+                        <div class="test-result error">
+                            <h3>3. Restaurant Data (Non-JSON)</h3>
+                            <pre>${text.substring(0, 500)}</pre>
+                        </div>
+                    `;
+                }
+
+            } catch (error) {
+                resultsDiv.innerHTML += `
+                    <div class="test-result error">
+                        <h3>Error</h3>
+                        <p>${error.message}</p>
+                        <pre>${error.stack}</pre>
+                    </div>
+                `;
+            }
+        }
+
+        // Auto test on load
+        window.onload = () => {
+            testAPI();
+        };
+    </script>
+</body>
+</html>
+

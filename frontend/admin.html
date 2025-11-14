@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">FOOD DELIVERY - ADMIN</a>
+        <ul class="navbar-nav">
+            <li><a href="admin.html" class="active">All Orders</a></li>
+            <li id="auth-nav"></li>
+        </ul>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <h1>Admin Dashboard</h1>
+            <p>View all orders from all users</p>
+        </div>
+
+        <div id="orders-container">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Loading orders...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        const user = getUserData();
+        if (!user || user.role !== 'admin') {
+            alert('Access denied. Admin access required.');
+            window.location.href = 'login.html';
+        } else {
+            const authNav = document.getElementById('auth-nav');
+            authNav.innerHTML = `
+                <span class="user-name">${user.username} (Admin)</span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            `;
+        }
+
+        function logout() {
+            clearUserData();
+            window.location.href = 'login.html';
+        }
+
+        async function loadAllOrders() {
+            try {
+                const orders = await adminAPI.getAllOrders();
+                if (!Array.isArray(orders)) {
+                    throw new Error('Invalid orders data received');
+                }
+                
+                const container = document.getElementById('orders-container');
+                
+                if (orders.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📦</div>
+                            <p>No orders found</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                container.innerHTML = orders.map(order => {
+                    const statusBadge = getStatusBadge(order.status || 'pending');
+                    const paymentBadge = getPaymentBadge(order.payment_status || 'pending');
+                    const items = order.items || [];
+                    const totalAmount = order.total_amount || 0;
+                    const createdAt = order.created_at ? new Date(order.created_at).toLocaleString() : 'N/A';
+                    const userInfo = order.user || {};
+                    const deliveryInfo = order.delivery || {};
+                    const driverInfo = deliveryInfo.driver || {};
+                    
+                    return `
+                        <div class="card">
+                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                                <div>
+                                    <h3 class="card-title">Order #${order.id || 'N/A'}</h3>
+                                    <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                                        ${createdAt}
+                                    </p>
+                                    <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem; margin-top: 0.5rem;">
+                                        <strong>Customer:</strong> ${userInfo.full_name || userInfo.username || 'N/A'} (${userInfo.email || 'N/A'})
+                                    </p>
+                                </div>
+                                <div style="text-align: right;">
+                                    ${statusBadge}
+                                    ${paymentBadge}
+                                </div>
+                            </div>
+                            
+                            <div style="margin-bottom: 1rem;">
+                                <p class="card-text" style="margin-bottom: 0.5rem;">
+                                    <strong>Items:</strong>
+                                </p>
+                                ${items.length > 0 ? items.map(item => {
+                                    const itemName = item.menu_name || 'N/A';
+                                    const itemQty = item.quantity || 0;
+                                    const itemPrice = item.price || 0;
+                                    const itemSubtotal = item.subtotal || (itemPrice * itemQty);
+                                    return `
+                                        <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--dark-gray);">
+                                            <span>${itemQty}x ${itemName}</span>
+                                            <span>Rp ${itemSubtotal.toLocaleString('id-ID')}</span>
+                                        </div>
+                                    `;
+                                }).join('') : '<p>No items</p>'}
+                            </div>
+                            
+                            <div style="margin-bottom: 1rem;">
+                                <p class="card-text">
+                                    <strong>Delivery Address:</strong> ${order.delivery_address || 'N/A'}
+                                </p>
+                            </div>
+                            
+                            ${deliveryInfo.driver_id ? `
+                                <div style="margin-bottom: 1rem; padding: 1rem; background: var(--dark-gray); border-radius: 8px;">
+                                    <p class="card-text" style="margin-bottom: 0.5rem;">
+                                        <strong>Driver Information:</strong>
+                                    </p>
+                                    <p class="card-text" style="font-size: 0.9rem; margin-bottom: 0.25rem;">
+                                        <strong>Name:</strong> ${driverInfo.name || 'N/A'}
+                                    </p>
+                                    <p class="card-text" style="font-size: 0.9rem; margin-bottom: 0.25rem;">
+                                        <strong>Phone:</strong> ${driverInfo.phone || 'N/A'}
+                                    </p>
+                                    <p class="card-text" style="font-size: 0.9rem; margin-bottom: 0.25rem;">
+                                        <strong>Vehicle:</strong> ${driverInfo.vehicle_type || 'N/A'} - ${driverInfo.vehicle_number || 'N/A'}
+                                    </p>
+                                    <p class="card-text" style="font-size: 0.9rem;">
+                                        <strong>Delivery Status:</strong> ${deliveryInfo.status || 'N/A'}
+                                    </p>
+                                </div>
+                            ` : `
+                                <div style="margin-bottom: 1rem; padding: 1rem; background: var(--dark-gray); border-radius: 8px;">
+                                    <p class="card-text" style="color: var(--light-gray);">
+                                        <strong>Driver:</strong> Not assigned yet
+                                    </p>
+                                </div>
+                            `}
+                            
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--dark-gray);">
+                                <strong style="font-size: 1.1rem;">Total: Rp ${totalAmount.toLocaleString('id-ID')}</strong>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                const container = document.getElementById('orders-container');
+                container.innerHTML = `
+                    <div class="alert alert-error">
+                        Error loading orders: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        function getStatusBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-warning">Pending</span>',
+                'confirmed': '<span class="badge badge-info">Confirmed</span>',
+                'preparing': '<span class="badge badge-info">Preparing</span>',
+                'ready': '<span class="badge badge-info">Ready</span>',
+                'out_for_delivery': '<span class="badge badge-primary">Out for Delivery</span>',
+                'delivered': '<span class="badge badge-success">Delivered</span>',
+                'cancelled': '<span class="badge badge-error">Cancelled</span>'
+            };
+            return badges[status] || '<span class="badge">' + status + '</span>';
+        }
+
+        function getPaymentBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-warning">Payment Pending</span>',
+                'paid': '<span class="badge badge-success">Paid</span>',
+                'failed': '<span class="badge badge-error">Payment Failed</span>',
+                'refunded': '<span class="badge badge-info">Refunded</span>'
+            };
+            return badges[status] || '<span class="badge">' + status + '</span>';
+        }
+
+        // Load orders on page load
+        loadAllOrders();
+        
+        // Refresh every 30 seconds
+        setInterval(loadAllOrders, 30000);
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card">
+            <h1>LOGIN</h1>
+            <div id="alert-container"></div>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label class="form-label" for="username">Username</label>
+                    <input type="text" id="username" class="form-input" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">Password</label>
+                    <input type="password" id="password" class="form-input" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
+            </form>
+            <p style="text-align: center; margin-top: 1.5rem; color: var(--light-gray);">
+                Don't have an account? <a href="register.html" style="color: var(--pure-white);">Register</a>
+            </p>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        // Redirect if already logged in
+        if (getUserData()) {
+            window.location.href = 'index.html';
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const alertContainer = document.getElementById('alert-container');
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const response = await authAPI.login(username, password);
+                
+                if (response.success) {
+                    setUserData(response.user, response.token);
+                    alertContainer.innerHTML = `
+                        <div class="alert alert-success">Login successful! Redirecting...</div>
+                    `;
+                    setTimeout(() => {
+                        // Redirect based on user role
+                        const userRole = response.user.role || 'user';
+                        if (userRole === 'admin') {
+                            window.location.href = 'admin.html';
+                        } else if (userRole === 'driver') {
+                            window.location.href = 'driver.html';
+                        } else {
+                            window.location.href = 'index.html';
+                        }
+                    }, 1000);
+                }
+            } catch (error) {
+                alertContainer.innerHTML = `
+                    <div class="alert alert-error">${error.message}</div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>
+

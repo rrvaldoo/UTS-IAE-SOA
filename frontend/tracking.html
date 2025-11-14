@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Track Order - Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">FOOD DELIVERY</a>
+        <ul class="navbar-nav">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="restaurants.html">Restaurants</a></li>
+            <li><a href="orders.html">My Orders</a></li>
+            <li><a href="tracking.html" class="active">Track Order</a></li>
+            <li id="auth-nav"></li>
+        </ul>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <h1>Track Order</h1>
+            <p>Track your order status and delivery</p>
+        </div>
+
+        <div id="tracking-container">
+            <div class="card">
+                <div class="form-group">
+                    <label class="form-label" for="order-id-input">Order ID</label>
+                    <input type="number" id="order-id-input" class="form-input" placeholder="Enter order ID">
+                    <button class="btn btn-primary" onclick="trackOrder()" style="margin-top: 1rem; width: 100%;">Track Order</button>
+                </div>
+            </div>
+
+            <div id="tracking-result"></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        const user = getUserData();
+        if (user) {
+            const authNav = document.getElementById('auth-nav');
+            authNav.innerHTML = `
+                <span class="user-name">${user.username}</span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            `;
+        } else {
+            window.location.href = 'login.html';
+        }
+
+        // Check if order_id is in URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const orderId = urlParams.get('order_id');
+        if (orderId) {
+            document.getElementById('order-id-input').value = orderId;
+            trackOrder();
+        }
+
+        async function trackOrder() {
+            const orderId = document.getElementById('order-id-input').value;
+            if (!orderId) {
+                alert('Please enter an order ID');
+                return;
+            }
+
+            const resultDiv = document.getElementById('tracking-result');
+            resultDiv.innerHTML = '<div class="loading"><div class="spinner"></div><p>Loading...</p></div>';
+
+            try {
+                // Get order details
+                const order = await orderAPI.getById(orderId);
+                
+                // Get delivery details
+                let delivery = null;
+                try {
+                    const deliveries = await deliveryAPI.getByOrderId(orderId);
+                    if (deliveries.length > 0) {
+                        delivery = deliveries[0];
+                    }
+                } catch (e) {
+                    console.log('No delivery info available');
+                }
+
+                // Get payment details
+                let bill = null;
+                try {
+                    const bills = await paymentAPI.getBills(orderId);
+                    if (bills.length > 0) {
+                        bill = bills[0];
+                    }
+                } catch (e) {
+                    console.log('No payment info available');
+                }
+
+                const statusBadge = getStatusBadge(order.status);
+                const paymentBadge = getPaymentBadge(order.payment_status);
+                const deliveryBadge = delivery ? getDeliveryBadge(delivery.status) : '';
+
+                resultDiv.innerHTML = `
+                    <div class="card" style="margin-top: 2rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1.5rem;">
+                            <div>
+                                <h3 class="card-title">Order #${order.id || 'N/A'}</h3>
+                                <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                                    Created: ${order.created_at ? new Date(order.created_at).toLocaleString() : 'N/A'}
+                                </p>
+                            </div>
+                            <div style="text-align: right;">
+                                ${statusBadge}
+                                ${paymentBadge}
+                                ${deliveryBadge}
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 1.5rem;">
+                            <h4 style="color: var(--pure-white); margin-bottom: 0.5rem;">Order Items</h4>
+                            ${(order.items || []).length > 0 ? order.items.map(item => {
+                                const menuName = item.menu_name || 'Unknown Item';
+                                const quantity = item.quantity || 0;
+                                const subtotal = item.subtotal || (item.price || 0) * quantity;
+                                return `
+                                    <p class="card-text" style="margin-left: 1rem; color: var(--light-gray);">
+                                        ${menuName} x ${quantity} - Rp ${subtotal.toLocaleString('id-ID')}
+                                    </p>
+                                `;
+                            }).join('') : '<p class="card-text" style="margin-left: 1rem; color: var(--light-gray);">No items</p>'}
+                        </div>
+
+                        <div style="margin-bottom: 1.5rem; padding: 1rem; background: var(--dark-gray); border-radius: 4px;">
+                            <h4 style="color: var(--pure-white); margin-bottom: 0.5rem;">Delivery Address</h4>
+                            <p class="card-text">${order.delivery_address || 'N/A'}</p>
+                        </div>
+
+                        ${delivery ? `
+                            <div style="margin-bottom: 1.5rem; padding: 1rem; background: var(--dark-gray); border-radius: 4px;">
+                                <h4 style="color: var(--pure-white); margin-bottom: 0.5rem;">Delivery Information</h4>
+                                ${delivery.driver ? `
+                                    <p class="card-text"><strong>Driver:</strong> ${delivery.driver.name || 'N/A'}</p>
+                                    <p class="card-text"><strong>Phone:</strong> ${delivery.driver.phone || 'N/A'}</p>
+                                    <p class="card-text"><strong>Vehicle:</strong> ${delivery.driver.vehicle_type || 'N/A'} - ${delivery.driver.vehicle_number || 'N/A'}</p>
+                                ` : '<p class="card-text">Driver not assigned yet</p>'}
+                                ${delivery.estimated_time ? `
+                                    <p class="card-text"><strong>Estimated Time:</strong> ${delivery.estimated_time} minutes</p>
+                                ` : ''}
+                            </div>
+                        ` : ''}
+
+                        <div style="padding-top: 1rem; border-top: 1px solid var(--border-gray);">
+                            <p class="card-text" style="text-align: right;">
+                                <strong class="price">Total: Rp ${(order.total_amount || 0).toLocaleString('id-ID')}</strong>
+                            </p>
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <div class="alert alert-error" style="margin-top: 2rem;">
+                        Error: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        function getStatusBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-pending">Pending</span>',
+                'confirmed': '<span class="badge badge-confirmed">Confirmed</span>',
+                'preparing': '<span class="badge badge-confirmed">Preparing</span>',
+                'ready': '<span class="badge badge-confirmed">Ready</span>',
+                'out_for_delivery': '<span class="badge badge-confirmed">On The Way</span>',
+                'delivered': '<span class="badge badge-delivered">Delivered</span>',
+                'cancelled': '<span class="badge badge-cancelled">Cancelled</span>'
+            };
+            return badges[status] || '<span class="badge badge-pending">' + status + '</span>';
+        }
+
+        function getPaymentBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-pending" style="display: block; margin-top: 0.5rem;">Payment Pending</span>',
+                'paid': '<span class="badge badge-paid" style="display: block; margin-top: 0.5rem;">Paid</span>',
+                'failed': '<span class="badge badge-cancelled" style="display: block; margin-top: 0.5rem;">Payment Failed</span>'
+            };
+            return badges[status] || '';
+        }
+
+        function getDeliveryBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-pending" style="display: block; margin-top: 0.5rem;">Delivery Pending</span>',
+                'assigned': '<span class="badge badge-confirmed" style="display: block; margin-top: 0.5rem;">Driver Assigned</span>',
+                'picked_up': '<span class="badge badge-confirmed" style="display: block; margin-top: 0.5rem;">Picked Up</span>',
+                'on_the_way': '<span class="badge badge-confirmed" style="display: block; margin-top: 0.5rem;">On The Way</span>',
+                'delivered': '<span class="badge badge-delivered" style="display: block; margin-top: 0.5rem;">Delivered</span>'
+            };
+            return badges[status] || '';
+        }
+
+        function logout() {
+            clearUserData();
+            window.location.href = 'login.html';
+        }
+    </script>
+</body>
+</html>
+

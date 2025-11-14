@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Dashboard - Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">FOOD DELIVERY - DRIVER</a>
+        <ul class="navbar-nav">
+            <li><a href="driver.html" class="active">My Deliveries</a></li>
+            <li id="auth-nav"></li>
+        </ul>
+    </nav>
+
+    <!-- Driver Profile Setup Modal -->
+    <div id="driverProfileModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Complete Your Driver Profile</h2>
+                <span class="modal-close" onclick="closeDriverProfileModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="profileAlertContainer"></div>
+                <form id="driverProfileForm">
+                    <div class="form-group">
+                        <label class="form-label" for="profileName">Full Name *</label>
+                        <input type="text" id="profileName" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="profilePhone">Phone Number *</label>
+                        <input type="tel" id="profilePhone" class="form-input" placeholder="081234567890" required>
+                        <small style="color: var(--light-gray); font-size: 0.85rem;">Phone number is required to take deliveries</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="profileVehicleType">Vehicle Type</label>
+                        <select id="profileVehicleType" class="form-input">
+                            <option value="motorcycle">Motorcycle</option>
+                            <option value="car">Car</option>
+                            <option value="bicycle">Bicycle</option>
+                            <option value="van">Van</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="profileVehicleNumber">Vehicle Number / Plate</label>
+                        <input type="text" id="profileVehicleNumber" class="form-input" placeholder="B 1234 XYZ">
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save Profile</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeDriverProfileModal()">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="page-header">
+            <h1>Driver Dashboard</h1>
+            <p>Manage your deliveries</p>
+        </div>
+
+        <div style="margin-bottom: 2rem;">
+            <h2>Available Deliveries</h2>
+            <div id="available-deliveries-container">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading available deliveries...</p>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <h2>My Active Deliveries</h2>
+            <div id="my-deliveries-container">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading your deliveries...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        const user = getUserData();
+        if (!user || user.role !== 'driver') {
+            alert('Access denied. Driver access required.');
+            window.location.href = 'login.html';
+        } else {
+            const authNav = document.getElementById('auth-nav');
+            authNav.innerHTML = `
+                <span class="user-name">${user.username} (Driver)</span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            `;
+        }
+
+        function logout() {
+            clearUserData();
+            window.location.href = 'login.html';
+        }
+
+        async function loadAvailableDeliveries() {
+            try {
+                const user = getUserData();
+                if (!user || !user.id) {
+                    throw new Error('User not found');
+                }
+                
+                const deliveries = await driverAPI.getAvailableDeliveries(user.id);
+                if (!Array.isArray(deliveries)) {
+                    throw new Error('Invalid deliveries data received');
+                }
+                
+                const container = document.getElementById('available-deliveries-container');
+                
+                if (deliveries.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📦</div>
+                            <p>No available deliveries</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                container.innerHTML = deliveries.map(delivery => {
+                    const createdAt = delivery.created_at ? new Date(delivery.created_at).toLocaleString() : 'N/A';
+                    return `
+                        <div class="card">
+                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                                <div>
+                                    <h3 class="card-title">Order #${delivery.order_id || 'N/A'}</h3>
+                                    <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                                        Created: ${createdAt}
+                                    </p>
+                                </div>
+                                <div>
+                                    <span class="badge badge-warning">Available</span>
+                                </div>
+                            </div>
+                            
+                            <div style="margin-bottom: 1rem;">
+                                <p class="card-text">
+                                    <strong>Pickup Address:</strong> ${delivery.pickup_address || 'N/A'}
+                                </p>
+                                <p class="card-text">
+                                    <strong>Delivery Address:</strong> ${delivery.delivery_address || 'N/A'}
+                                </p>
+                                <p class="card-text">
+                                    <strong>Estimated Time:</strong> ${delivery.estimated_time || 'N/A'} minutes
+                                </p>
+                            </div>
+                            
+                            <button class="btn btn-primary" onclick="takeDelivery(${delivery.id})">
+                                Take This Delivery
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                const container = document.getElementById('available-deliveries-container');
+                container.innerHTML = `
+                    <div class="alert alert-error">
+                        Error loading available deliveries: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        async function loadMyDeliveries() {
+            try {
+                const user = getUserData();
+                if (!user || !user.id) {
+                    throw new Error('User not found');
+                }
+                
+                const deliveries = await driverAPI.getMyDeliveries(user.id);
+                if (!Array.isArray(deliveries)) {
+                    throw new Error('Invalid deliveries data received');
+                }
+                
+                const container = document.getElementById('my-deliveries-container');
+                
+                if (deliveries.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📦</div>
+                            <p>No active deliveries</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                container.innerHTML = deliveries.map(delivery => {
+                    const statusBadge = getDeliveryStatusBadge(delivery.status || 'pending');
+                    const createdAt = delivery.created_at ? new Date(delivery.created_at).toLocaleString() : 'N/A';
+                    const actualDeliveryTime = delivery.actual_delivery_time ? new Date(delivery.actual_delivery_time).toLocaleString() : null;
+                    
+                    let actionButton = '';
+                    if (delivery.status === 'assigned') {
+                        actionButton = `<button class="btn btn-primary" onclick="updateDeliveryStatus(${delivery.id}, 'picked_up')">Mark as Picked Up</button>`;
+                    } else if (delivery.status === 'picked_up') {
+                        actionButton = `<button class="btn btn-primary" onclick="updateDeliveryStatus(${delivery.id}, 'on_the_way')">Mark as On The Way</button>`;
+                    } else if (delivery.status === 'on_the_way') {
+                        actionButton = `<button class="btn btn-success" onclick="updateDeliveryStatus(${delivery.id}, 'delivered')">Mark as Delivered</button>`;
+                    }
+                    
+                    return `
+                        <div class="card">
+                            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                                <div>
+                                    <h3 class="card-title">Order #${delivery.order_id || 'N/A'}</h3>
+                                    <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                                        Created: ${createdAt}
+                                    </p>
+                                    ${actualDeliveryTime ? `
+                                        <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                                            Delivered: ${actualDeliveryTime}
+                                        </p>
+                                    ` : ''}
+                                </div>
+                                <div>
+                                    ${statusBadge}
+                                </div>
+                            </div>
+                            
+                            <div style="margin-bottom: 1rem;">
+                                <p class="card-text">
+                                    <strong>Pickup Address:</strong> ${delivery.pickup_address || 'N/A'}
+                                </p>
+                                <p class="card-text">
+                                    <strong>Delivery Address:</strong> ${delivery.delivery_address || 'N/A'}
+                                </p>
+                                <p class="card-text">
+                                    <strong>Estimated Time:</strong> ${delivery.estimated_time || 'N/A'} minutes
+                                </p>
+                            </div>
+                            
+                            ${actionButton ? `
+                                <div style="margin-top: 1rem;">
+                                    ${actionButton}
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                const container = document.getElementById('my-deliveries-container');
+                container.innerHTML = `
+                    <div class="alert alert-error">
+                        Error loading your deliveries: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        async function takeDelivery(deliveryId) {
+            try {
+                const user = getUserData();
+                const token = getAuthToken();
+                
+                if (!user || !user.id) {
+                    throw new Error('User not found. Please login again.');
+                }
+                
+                if (!token) {
+                    throw new Error('Authentication token not found. Please login again.');
+                }
+                
+                console.log(`[FRONTEND] Taking delivery ${deliveryId} for driver ${user.id}`);
+                console.log(`[FRONTEND] User data:`, user);
+                console.log(`[FRONTEND] Token exists:`, !!token);
+                console.log(`[FRONTEND] User role:`, user.role);
+                
+                if (user.role !== 'driver') {
+                    throw new Error(`Invalid role. Expected 'driver', got '${user.role}'. Please login as driver.`);
+                }
+                
+                if (!confirm('Are you sure you want to take this delivery?')) {
+                    return;
+                }
+                
+                try {
+                    const result = await driverAPI.takeDelivery(user.id, deliveryId);
+                    console.log('[FRONTEND] Take delivery success:', result);
+                    alert('Delivery assigned successfully!');
+                    loadAvailableDeliveries();
+                    loadMyDeliveries();
+                } catch (takeError) {
+                    // Check if error indicates profile setup required
+                    if (takeError.error && (takeError.error.includes('profile incomplete') || takeError.error.includes('profile setup')) || 
+                        takeError.requires_setup === true ||
+                        (takeError.detail && takeError.detail.includes('phone number is required'))) {
+                        // Show profile setup modal
+                        showDriverProfileModal(user, deliveryId);
+                    } else {
+                        throw takeError;
+                    }
+                }
+            } catch (error) {
+                console.error('[FRONTEND] Error taking delivery:', error);
+                let errorMessage = error.message;
+                if (error.detail) {
+                    errorMessage = `${error.message}\n\nDetail: ${error.detail}`;
+                }
+                alert('Error taking delivery:\n' + errorMessage);
+            }
+        }
+
+        let pendingDeliveryId = null;
+
+        function showDriverProfileModal(user, deliveryId = null) {
+            // Validate deliveryId before saving
+            if (deliveryId === null || deliveryId === undefined || deliveryId === 'null') {
+                console.warn('[FRONTEND] Invalid deliveryId passed to showDriverProfileModal:', deliveryId);
+                // Don't set pendingDeliveryId if invalid
+                pendingDeliveryId = null;
+            } else {
+                pendingDeliveryId = parseInt(deliveryId); // Ensure it's a number
+                console.log(`[FRONTEND] Setting pendingDeliveryId: ${pendingDeliveryId}`);
+            }
+            
+            const modal = document.getElementById('driverProfileModal');
+            const nameInput = document.getElementById('profileName');
+            const phoneInput = document.getElementById('profilePhone');
+            
+            // Pre-fill with user data if available
+            if (user) {
+                nameInput.value = user.full_name || user.username || '';
+                phoneInput.value = user.phone || '';
+            }
+            
+            // Load existing profile if available
+            if (user && user.id) {
+                loadDriverProfile(user.id);
+            }
+            
+            modal.style.display = 'block';
+        }
+
+        function closeDriverProfileModal() {
+            const modal = document.getElementById('driverProfileModal');
+            modal.style.display = 'none';
+            pendingDeliveryId = null;
+            document.getElementById('profileAlertContainer').innerHTML = '';
+        }
+
+        async function loadDriverProfile(driverId) {
+            try {
+                const profile = await driverAPI.getProfile(driverId);
+                document.getElementById('profileName').value = profile.name || '';
+                document.getElementById('profilePhone').value = profile.phone || '';
+                document.getElementById('profileVehicleType').value = profile.vehicle_type || 'motorcycle';
+                document.getElementById('profileVehicleNumber').value = profile.vehicle_number || '';
+            } catch (error) {
+                // Profile doesn't exist yet, that's okay
+                console.log('No existing profile found');
+            }
+        }
+
+        document.getElementById('driverProfileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const alertContainer = document.getElementById('profileAlertContainer');
+            const user = getUserData();
+            
+            if (!user || !user.id) {
+                alertContainer.innerHTML = '<div class="alert alert-error">User not found. Please login again.</div>';
+                return;
+            }
+            
+            const profileData = {
+                name: document.getElementById('profileName').value.trim(),
+                phone: document.getElementById('profilePhone').value.trim(),
+                vehicle_type: document.getElementById('profileVehicleType').value,
+                vehicle_number: document.getElementById('profileVehicleNumber').value.trim()
+            };
+            
+            // Validate
+            if (!profileData.name) {
+                alertContainer.innerHTML = '<div class="alert alert-error">Name is required</div>';
+                return;
+            }
+            
+            if (!profileData.phone) {
+                alertContainer.innerHTML = '<div class="alert alert-error">Phone number is required</div>';
+                return;
+            }
+            
+            try {
+                const result = await driverAPI.updateProfile(user.id, profileData);
+                alertContainer.innerHTML = '<div class="alert alert-success">Profile saved successfully!</div>';
+                
+                // If there's a pending delivery, try to take it
+                // IMPORTANT: Save pendingDeliveryId to local variable BEFORE closing modal
+                const savedDeliveryId = pendingDeliveryId;
+                console.log(`[FRONTEND] Profile saved. savedDeliveryId: ${savedDeliveryId}, type: ${typeof savedDeliveryId}`);
+                
+                if (savedDeliveryId && savedDeliveryId !== null && savedDeliveryId !== 'null') {
+                    setTimeout(async () => {
+                        closeDriverProfileModal();
+                        // Try to take the delivery again
+                        try {
+                            console.log(`[FRONTEND] Retrying take delivery: driver_id=${user.id}, delivery_id=${savedDeliveryId}`);
+                            await driverAPI.takeDelivery(user.id, savedDeliveryId);
+                            alert('Profile saved and delivery assigned successfully!');
+                            loadAvailableDeliveries();
+                            loadMyDeliveries();
+                        } catch (error) {
+                            console.error('[FRONTEND] Error taking delivery after profile save:', error);
+                            console.error('[FRONTEND] Error details:', {
+                                message: error.message,
+                                detail: error.detail,
+                                error: error.error,
+                                status: error.status,
+                                url: error.url
+                            });
+                            
+                            let errorMsg = 'Profile saved, but error taking delivery:\n\n';
+                            if (error.status === 404) {
+                                errorMsg += 'Endpoint not found. Please check if delivery service is running and endpoint exists.\n';
+                                errorMsg += `URL: ${error.url || `/delivery-service/drivers/${user.id}/deliveries/${savedDeliveryId}/take`}`;
+                            } else if (error.detail) {
+                                errorMsg += error.detail;
+                            } else if (error.message) {
+                                errorMsg += error.message;
+                            } else {
+                                errorMsg += 'Unknown error occurred.';
+                            }
+                            
+                            if (error.status) {
+                                errorMsg += `\n\nStatus Code: ${error.status}`;
+                            }
+                            
+                            alert(errorMsg);
+                            // Reload deliveries anyway to show updated list
+                            loadAvailableDeliveries();
+                            loadMyDeliveries();
+                        }
+                    }, 1000);
+                } else {
+                    setTimeout(() => {
+                        closeDriverProfileModal();
+                        loadAvailableDeliveries();
+                        loadMyDeliveries();
+                    }, 1000);
+                }
+            } catch (error) {
+                alertContainer.innerHTML = `<div class="alert alert-error">Error saving profile: ${error.detail || error.message}</div>`;
+            }
+        });
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('driverProfileModal');
+            if (event.target === modal) {
+                closeDriverProfileModal();
+            }
+        }
+
+        async function updateDeliveryStatus(deliveryId, status) {
+            try {
+                const user = getUserData();
+                if (!user || !user.id) {
+                    throw new Error('User not found');
+                }
+                
+                const statusMessages = {
+                    'picked_up': 'Are you sure you have picked up the order?',
+                    'on_the_way': 'Are you sure you are on the way to deliver?',
+                    'delivered': 'Are you sure you have delivered the order?'
+                };
+                
+                if (!confirm(statusMessages[status] || 'Update delivery status?')) {
+                    return;
+                }
+                
+                await driverAPI.updateDeliveryStatus(user.id, deliveryId, status);
+                alert('Delivery status updated successfully!');
+                loadMyDeliveries();
+            } catch (error) {
+                alert('Error updating delivery status: ' + error.message);
+            }
+        }
+
+        function getDeliveryStatusBadge(status) {
+            const badges = {
+                'pending': '<span class="badge badge-warning">Pending</span>',
+                'assigned': '<span class="badge badge-info">Assigned</span>',
+                'picked_up': '<span class="badge badge-primary">Picked Up</span>',
+                'on_the_way': '<span class="badge badge-primary">On The Way</span>',
+                'delivered': '<span class="badge badge-success">Delivered</span>',
+                'cancelled': '<span class="badge badge-error">Cancelled</span>'
+            };
+            return badges[status] || '<span class="badge">' + status + '</span>';
+        }
+
+        // Load deliveries on page load
+        loadAvailableDeliveries();
+        loadMyDeliveries();
+        
+        // Refresh every 30 seconds
+        setInterval(() => {
+            loadAvailableDeliveries();
+            loadMyDeliveries();
+        }, 30000);
+    </script>
+</body>
+</html>
+

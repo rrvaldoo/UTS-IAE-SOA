@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Delivery System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">FOOD DELIVERY</a>
+        <ul class="navbar-nav">
+            <li><a href="index.html" class="active">Home</a></li>
+            <li><a href="restaurants.html">Restaurants</a></li>
+            <li><a href="orders.html">My Orders</a></li>
+            <li><a href="tracking.html">Track Order</a></li>
+            <li id="auth-nav">
+                <a href="login.html">Login</a>
+            </li>
+        </ul>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <h1>Welcome to Food Delivery</h1>
+            <p>Order delicious food from your favorite restaurants</p>
+        </div>
+
+        <div id="content">
+            <div class="grid" id="restaurants-grid">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading restaurants...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        // Check authentication
+        const user = getUserData();
+        if (user) {
+            const authNav = document.getElementById('auth-nav');
+            authNav.innerHTML = `
+                <span class="user-name">${user.username}</span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            `;
+        }
+
+        // Load restaurants
+        async function loadRestaurants() {
+            try {
+                const restaurants = await restaurantAPI.getAll();
+                const grid = document.getElementById('restaurants-grid');
+                
+                if (restaurants.length === 0) {
+                    grid.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🍽️</div>
+                            <p>No restaurants available</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                grid.innerHTML = restaurants.map(restaurant => `
+                    <div class="card">
+                        <h3 class="card-title">${restaurant.name}</h3>
+                        <p class="card-text">${restaurant.description || 'Delicious food awaits'}</p>
+                        <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                            ${restaurant.cuisine_type || 'Various'} • ⭐ ${restaurant.rating || 'N/A'}
+                        </p>
+                        <a href="menus.html?restaurant_id=${restaurant.id}" class="btn btn-primary btn-small" style="margin-top: 1rem;">
+                            View Menu
+                        </a>
+                    </div>
+                `).join('');
+            } catch (error) {
+                document.getElementById('restaurants-grid').innerHTML = `
+                    <div class="alert alert-error">Error loading restaurants: ${error.message}</div>
+                `;
+            }
+        }
+
+        function logout() {
+            clearUserData();
+            window.location.href = 'login.html';
+        }
+
+        loadRestaurants();
+    </script>
+</body>
+</html>
+

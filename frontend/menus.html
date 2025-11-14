@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Menu - Food Delivery</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">FOOD DELIVERY</a>
+        <ul class="navbar-nav">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="restaurants.html">Restaurants</a></li>
+            <li><a href="orders.html">My Orders</a></li>
+            <li><a href="tracking.html">Track Order</a></li>
+            <li id="auth-nav"></li>
+        </ul>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <h1 id="restaurant-name">Menu</h1>
+            <p id="restaurant-info">Loading...</p>
+        </div>
+
+        <div class="menu-page-layout">
+            <!-- Menu Grid -->
+            <div class="menu-grid-container">
+                <div class="grid" id="menus-grid">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Loading menu...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cart Section -->
+            <div id="cart-section" class="card cart-sidebar" style="display: none;">
+                <h3 class="card-title">Cart</h3>
+                <div id="cart-items" style="max-height: 400px; overflow-y: auto;"></div>
+                <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-gray);">
+                    <p style="color: var(--lighter-gray); margin-bottom: 0.5rem;">Total: <span class="price" id="cart-total">Rp 0</span></p>
+                    <button class="btn btn-primary" onclick="checkout()" style="width: 100%;" id="checkout-btn">Checkout</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const restaurantId = urlParams.get('restaurant_id');
+        let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        let restaurant = null;
+
+        // Check authentication
+        const user = getUserData();
+        if (user) {
+            const authNav = document.getElementById('auth-nav');
+            authNav.innerHTML = `
+                <span class="user-name">${user.username}</span>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            `;
+        } else {
+            window.location.href = 'login.html';
+        }
+
+        async function loadRestaurant() {
+            if (!restaurantId) {
+                window.location.href = 'restaurants.html';
+                return;
+            }
+
+            try {
+                restaurant = await restaurantAPI.getById(restaurantId);
+                document.getElementById('restaurant-name').textContent = restaurant.name;
+                document.getElementById('restaurant-info').textContent = 
+                    `${restaurant.cuisine_type || 'Various'} • ⭐ ${restaurant.rating || 'N/A'}`;
+            } catch (error) {
+                console.error('Error loading restaurant:', error);
+            }
+        }
+
+        async function loadMenus() {
+            try {
+                // Ensure restaurantId is passed correctly
+                if (!restaurantId) {
+                    console.error('Restaurant ID is missing');
+                    return;
+                }
+                
+                console.log('Loading menus for restaurant:', restaurantId);
+                const menus = await menuAPI.getAll(restaurantId);
+                console.log('Loaded menus:', menus);
+                
+                // Filter menus by restaurant_id on client side as well (double check)
+                const filteredMenus = menus.filter(menu => menu.restaurant_id == restaurantId);
+                
+                const grid = document.getElementById('menus-grid');
+                
+                if (filteredMenus.length === 0) {
+                    grid.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🍽️</div>
+                            <p>No menu items available for this restaurant</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                grid.innerHTML = filteredMenus.map(menu => `
+                    <div class="card">
+                        <h3 class="card-title">${menu.name}</h3>
+                        <p class="card-text">${menu.description || 'Delicious food'}</p>
+                        <p class="card-text" style="color: var(--light-gray); font-size: 0.85rem;">
+                            ${menu.category || 'Food'}
+                        </p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+                            <span class="price price-small">Rp ${menu.price.toLocaleString('id-ID')}</span>
+                            <button class="btn btn-primary btn-small" onclick="addToCart(${menu.id}, '${menu.name.replace(/'/g, "\\'")}', ${menu.price})">
+                                Add to Cart
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading menus:', error);
+                document.getElementById('menus-grid').innerHTML = `
+                    <div class="alert alert-error">Error loading menu: ${error.message}</div>
+                `;
+            }
+        }
+
+        function addToCart(menuId, menuName, price) {
+            const existingItem = cart.find(item => item.menu_id === menuId);
+            if (existingItem) {
+                existingItem.quantity += 1;
+            } else {
+                cart.push({
+                    menu_id: menuId,
+                    menu_name: menuName,
+                    price: price,
+                    quantity: 1
+                });
+            }
+            localStorage.setItem('cart', JSON.stringify(cart));
+            updateCartDisplay();
+        }
+
+        function updateCartDisplay() {
+            const cartSection = document.getElementById('cart-section');
+            const cartItems = document.getElementById('cart-items');
+            const cartTotal = document.getElementById('cart-total');
+            
+            if (cart.length === 0) {
+                cartSection.style.display = 'none';
+                return;
+            }
+            
+            cartSection.style.display = 'block';
+            
+            let total = 0;
+            cartItems.innerHTML = cart.map((item, index) => {
+                const price = item.price || 0;
+                const quantity = item.quantity || 0;
+                const subtotal = price * quantity;
+                total += subtotal;
+                return `
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border-gray); flex-wrap: wrap; gap: 0.5rem;">
+                        <div>
+                            <p style="color: var(--pure-white); margin-bottom: 0.25rem;">${item.menu_name || 'Unknown Item'}</p>
+                            <p style="color: var(--light-gray); font-size: 0.85rem;">Rp ${price.toLocaleString('id-ID')} x ${quantity}</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 1rem;">
+                            <span class="price price-small">Rp ${subtotal.toLocaleString('id-ID')}</span>
+                            <button class="btn btn-secondary btn-small" onclick="removeFromCart(${index})">Remove</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            cartTotal.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+        }
+
+        function removeFromCart(index) {
+            cart.splice(index, 1);
+            localStorage.setItem('cart', JSON.stringify(cart));
+            updateCartDisplay();
+        }
+
+        async function checkout() {
+            if (cart.length === 0) {
+                alert('Cart is empty');
+                return;
+            }
+
+            const deliveryAddress = prompt('Enter delivery address:');
+            if (!deliveryAddress || deliveryAddress.trim() === '') {
+                alert('Delivery address is required');
+                return;
+            }
+
+            try {
+                const user = getUserData();
+                if (!user || !user.id) {
+                    alert('Please login first');
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                const orderData = {
+                    user_id: user.id,
+                    restaurant_id: parseInt(restaurantId),
+                    items: cart.map(item => ({
+                        menu_id: item.menu_id,
+                        quantity: item.quantity
+                    })),
+                    delivery_address: deliveryAddress.trim()
+                };
+
+                // Show loading
+                const checkoutBtn = event.target;
+                const originalText = checkoutBtn.textContent;
+                checkoutBtn.textContent = 'Processing...';
+                checkoutBtn.disabled = true;
+
+                const order = await orderAPI.create(orderData);
+                
+                // Clear cart
+                cart = [];
+                localStorage.removeItem('cart');
+                
+                alert('Order created successfully! Order ID: ' + order.id);
+                window.location.href = `orders.html`;
+            } catch (error) {
+                console.error('Checkout error:', error);
+                let errorMessage = error.message || 'Unknown error occurred';
+                
+                // More user-friendly error messages
+                if (errorMessage.includes('unavailable')) {
+                    errorMessage = 'Order service is temporarily unavailable. Please ensure all services are running and try again.';
+                } else if (errorMessage.includes('connect')) {
+                    errorMessage = 'Cannot connect to order service. Please check if the service is running.';
+                } else if (errorMessage.includes('timeout')) {
+                    errorMessage = 'Request timed out. Please try again.';
+                }
+                
+                alert('Error creating order: ' + errorMessage);
+                
+                // Re-enable button
+                const checkoutBtn = document.getElementById('checkout-btn');
+                if (checkoutBtn) {
+                    checkoutBtn.textContent = 'Checkout';
+                    checkoutBtn.disabled = false;
+                }
+            }
+        }
+
+        function logout() {
+            clearUserData();
+            window.location.href = 'login.html';
+        }
+
+        loadRestaurant();
+        loadMenus();
+        updateCartDisplay();
+    </script>
+</body>
+</html>
+
